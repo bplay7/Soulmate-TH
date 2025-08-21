@@ -1,0 +1,503 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>เกมจิตวิทยา: ค้นหารูปแบบความรักของคุณ</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Sarabun:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <style>
+        @keyframes pulse {
+            0%, 100% { transform: scale(1); }
+            50% { transform: scale(1.08); }
+        }
+        .animate-pulse-slow {
+            animation: pulse 2.5s cubic-bezier(0.4, 0, 0.6, 1) infinite;
+        }
+
+        #bg-canvas { position: fixed; top: 0; left: 0; width: 100%; height: 100%; z-index: -1; background-color: #000000; }
+        body { font-family: 'Sarabun', 'Inter', sans-serif; background-color: transparent; overflow: hidden; }
+        .card { 
+            background: rgba(23, 23, 23, 0.6); 
+            backdrop-filter: blur(12px); 
+            border: 1px solid rgba(252, 211, 77, 0.2);
+            transition: border-color 0.3s ease;
+        }
+        .fade-in { animation: fadeIn 0.8s ease-in-out; }
+        @keyframes fadeIn { from { opacity: 0; transform: translateY(20px); } to { opacity: 1; transform: translateY(0); } }
+        
+        .interactive-card { position: relative; overflow: hidden; }
+        .interactive-card::before {
+            content: ''; position: absolute; width: 250px; height: 250px;
+            background: radial-gradient(circle at center, rgba(252, 211, 77, 0.1), transparent 60%);
+            top: var(--mouse-y); left: var(--mouse-x);
+            transform: translate(-50%, -50%);
+            opacity: 0; transition: opacity 0.4s ease-out; pointer-events: none;
+        }
+        .interactive-card:hover::before { opacity: 1; }
+        .interactive-card:hover { border-color: rgba(252, 211, 77, 0.5); }
+
+        .choice-card {
+            background: rgba(38, 38, 38, 0.5); border: 2px solid rgba(252, 211, 77, 0.3); border-radius: 1rem;
+            padding: 1.5rem; width: 100%; max-width: 280px; text-align: center; cursor: pointer;
+            transition: all 0.3s ease; min-height: 180px; display: flex; align-items: center;
+            justify-content: center; flex-direction: column;
+        }
+        .choice-card:hover {
+            transform: scale(1.05) translateY(-5px); border-color: #f59e0b;
+            background: rgba(64, 64, 64, 0.7); 
+            box-shadow: 0 10px 30px rgba(245, 158, 11, 0.2);
+        }
+        .choice-card svg { margin-bottom: 1rem; width: 3rem; height: 3rem; color: #fcd34d; transition: color 0.3s ease; }
+        .choice-card:hover svg { color: #f59e0b; }
+        .question-category { font-size: 0.9rem; color: #a3a3a3; margin-bottom: 2rem; text-align: center; }
+        
+        /* สไตล์ปุ่มเปลี่ยนภาษา */
+        #lang-switcher {
+            position: fixed;
+            top: 1rem;
+            right: 1rem;
+            z-index: 50;
+            display: flex;
+            gap: 0.5rem;
+            background: rgba(23, 23, 23, 0.6);
+            padding: 0.5rem;
+            border-radius: 9999px;
+            border: 1px solid rgba(252, 211, 77, 0.2);
+        }
+        .lang-btn {
+            padding: 0.25rem 1rem;
+            border-radius: 9999px;
+            cursor: pointer;
+            font-weight: bold;
+            transition: all 0.2s ease-in-out;
+            border: 2px solid transparent;
+        }
+        .lang-btn.active {
+            background-color: #f59e0b;
+            color: #171717;
+            border-color: #fcd34d;
+        }
+    </style>
+</head>
+<body class="text-white">
+
+    <div id="lang-switcher">
+        <button id="lang-th" class="lang-btn">TH</button>
+        <button id="lang-en" class="lang-btn">EN</button>
+    </div>
+
+    <canvas id="bg-canvas"></canvas>
+
+    <div id="game-container" class="min-h-screen flex items-center justify-center p-4">
+
+        <div id="start-screen" class="text-center fade-in w-full max-w-2xl card rounded-2xl p-6 md:p-10 shadow-2xl interactive-card">
+            <h1 id="start-title" class="text-4xl md:text-5xl font-bold mb-4 text-amber-300"></h1>
+            <p id="start-desc" class="text-lg md:text-xl mb-8 mx-auto text-amber-100"></p>
+            <button id="start-btn" class="bg-amber-500 hover:bg-amber-400 text-neutral-900 font-bold py-3 px-8 rounded-full text-xl shadow-lg"></button>
+        </div>
+
+        <div id="question-screen" class="hidden w-full max-w-4xl fade-in">
+            <div class="card rounded-2xl p-6 md:p-10 shadow-2xl interactive-card">
+                <div class="mb-2 text-center">
+                    <p id="progress-text" class="text-sm text-amber-300"></p>
+                    <div class="w-full bg-neutral-800 rounded-full h-2.5 mt-1">
+                        <div id="progress-bar" class="bg-amber-400 h-2.5 rounded-full" style="width: 6.67%"></div>
+                    </div>
+                </div>
+                <p id="question-category-text" class="question-category"></p>
+                <h2 id="question-text" class="text-2xl md:text-3xl font-bold my-6 text-center"></h2>
+                <div id="choices-container" class="flex flex-col md:flex-row justify-center items-center gap-6 md:gap-8"></div>
+            </div>
+        </div>
+
+        <div id="result-screen" class="hidden text-center w-full max-w-3xl fade-in">
+             <div class="card rounded-2xl p-6 md:p-10 shadow-2xl interactive-card">
+                <div id="result-icon-container" class="mb-4"></div>
+                <p id="result-pre-title" class="text-amber-300 text-lg"></p>
+                <h2 id="result-type" class="text-4xl md:text-5xl font-bold my-3 text-white"></h2>
+                <p id="result-description" class="text-amber-100 mb-8 text-base md:text-lg text-left"></p>
+                <button id="restart-btn" class="bg-neutral-800 hover:bg-neutral-700 text-white font-bold py-3 px-8 rounded-full text-lg"></button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // --- ส่วนพื้นหลัง: เนบิวล่า + ดาว + กลุ่มดาว + ดาวตก ---
+        const SimplexNoise = (function() { /* ...โค้ด SimplexNoise ที่ยาวมาก... */
+            const F2 = 0.5 * (Math.sqrt(3) - 1), G2 = (3 - Math.sqrt(3)) / 6, F3 = 1 / 3, G3 = 1 / 6;
+            const grad3 = new Float32Array([1,1,0, -1,1,0, 1,-1,0, -1,-1,0, 1,0,1, -1,0,1, 1,0,-1, -1,0,-1, 0,1,1, 0,-1,1, 0,1,-1, 0,-1,-1]);
+            function SimplexNoise(random) {
+                if (typeof random != 'function') random = Math.random;
+                this.p = new Uint8Array(256); this.perm = new Uint8Array(512); this.permMod12 = new Uint8Array(512);
+                for(let i=0; i<256; i++) this.p[i] = i;
+                for(let i=0; i<255; i++) { const r = i + ~~(random()*(256-i)); const t = this.p[i]; this.p[i] = this.p[r]; this.p[r] = t; }
+                for(let i=0; i<512; i++) { this.perm[i] = this.p[i & 255]; this.permMod12[i] = this.perm[i] % 12; }
+            }
+            SimplexNoise.prototype = {
+                noise3D: function(x, y, z) {
+                    const permMod12=this.permMod12, perm=this.perm; let n0=0, n1=0, n2=0, n3=0;
+                    const s = (x+y+z)*F3; const i = Math.floor(x+s), j = Math.floor(y+s), k = Math.floor(z+s);
+                    const t = (i+j+k)*G3; const X0 = i-t, Y0 = j-t, Z0 = k-t, x0 = x-X0, y0 = y-Y0, z0 = z-Z0;
+                    let i1, j1, k1, i2, j2, k2;
+                    if(x0>=y0) { if(y0>=z0) {i1=1;j1=0;k1=0;i2=1;j2=1;k2=0;} else if(x0>=z0) {i1=1;j1=0;k1=0;i2=1;j2=0;k2=1;} else {i1=0;j1=0;k1=1;i2=1;j2=0;k2=1;} }
+                    else { if(y0<z0) {i1=0;j1=0;k1=1;i2=0;j2=1;k2=1;} else if(x0<z0) {i1=0;j1=1;k1=0;i2=0;j2=1;k2=1;} else {i1=0;j1=1;k1=0;i2=1;j2=1;k2=0;} }
+                    const x1 = x0-i1+G3, y1 = y0-j1+G3, z1 = z0-k1+G3, x2 = x0-i2+2*G3, y2 = y0-j2+2*G3, z2 = z0-k2+2*G3, x3 = x0-1+3*G3, y3 = y0-1+3*G3, z3 = z0-1+3*G3;
+                    const ii = i & 255, jj = j & 255, kk = k & 255;
+                    let t0 = 0.6 - x0*x0 - y0*y0 - z0*z0; if(t0<0) n0=0; else { t0*=t0; n0 = t0 * t0 * (grad3[permMod12[ii+perm[jj+perm[kk]]]]*x0 + grad3[permMod12[ii+perm[jj+perm[kk]]]+1]*y0 + grad3[permMod12[ii+perm[jj+perm[kk]]]+2]*z0); }
+                    let t1 = 0.6 - x1*x1 - y1*y1 - z1*z1; if(t1<0) n1=0; else { t1*=t1; n1 = t1 * t1 * (grad3[permMod12[ii+i1+perm[jj+j1+perm[kk+k1]]]]*x1 + grad3[permMod12[ii+i1+perm[jj+j1+perm[kk+k1]]]+1]*y1 + grad3[permMod12[ii+i1+perm[jj+j1+perm[kk+k1]]]+2]*z1); }
+                    let t2 = 0.6 - x2*x2 - y2*y2 - z2*z2; if(t2<0) n2=0; else { t2*=t2; n2 = t2 * t2 * (grad3[permMod12[ii+i2+perm[jj+j2+perm[kk+k2]]]]*x2 + grad3[permMod12[ii+i2+perm[jj+j2+perm[kk+k2]]]+1]*y2 + grad3[permMod12[ii+i2+perm[jj+j2+perm[kk+k2]]]+2]*z2); }
+                    let t3 = 0.6 - x3*x3 - y3*y3 - z3*z3; if(t3<0) n3=0; else { t3*=t3; n3 = t3 * t3 * (grad3[permMod12[ii+1+perm[jj+1+perm[kk+1]]]]*x3 + grad3[permMod12[ii+1+perm[jj+1+perm[kk+1]]]+1]*y3 + grad3[permMod12[ii+1+perm[jj+1+perm[kk+1]]]+2]*z3); }
+                    return 32 * (n0+n1+n2+n3);
+                }
+            };
+            return SimplexNoise;
+        })();
+
+        const canvas = document.getElementById('bg-canvas');
+        const ctx = canvas.getContext('2d');
+        let stars, shootingStars, mouse = { x: undefined, y: undefined }, simplex, noiseZ = 0;
+        const starCount = 200, connectRadius = 120;
+
+        function setupCanvas() {
+            canvas.width = window.innerWidth;
+            canvas.height = window.innerHeight;
+            simplex = new SimplexNoise(); 
+            stars = [];
+            shootingStars = [];
+            for (let i = 0; i < starCount; i++) {
+                stars.push({
+                    x: Math.random() * canvas.width, y: Math.random() * canvas.height,
+                    radius: Math.random() * 1.2 + 0.3,
+                    vx: Math.random() * 0.1 - 0.05, vy: Math.random() * 0.1 - 0.05,
+                    opacity: Math.random() * 0.5 + 0.2,
+                    twinkleSpeed: Math.random() * 0.015,
+                    opacityDirection: 1
+                });
+            }
+        }
+
+        function createShootingStar() {
+            if (shootingStars.length > 2) return;
+            const side = Math.floor(Math.random() * 4);
+            let x, y, angle;
+            if (side === 0) { x = Math.random() * canvas.width; y = 0; angle = Math.random() * Math.PI; } 
+            else if (side === 1) { x = canvas.width; y = Math.random() * canvas.height; angle = Math.random() * Math.PI + Math.PI / 2; } 
+            else if (side === 2) { x = Math.random() * canvas.width; y = canvas.height; angle = Math.random() * Math.PI + Math.PI; } 
+            else { x = 0; y = Math.random() * canvas.height; angle = Math.random() * Math.PI + Math.PI * 1.5; }
+            shootingStars.push({
+                x, y, len: Math.random() * 100 + 50,
+                speed: Math.random() * 5 + 5,
+                angle, size: Math.random() * 1 + 0.5
+            });
+        }
+
+        function drawCanvas() {
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+            const noiseScale = 500; 
+            const chunkSize = 20;
+            for (let x = 0; x < canvas.width; x += chunkSize) {
+                for (let y = 0; y < canvas.height; y += chunkSize) {
+                    const noiseValue = simplex.noise3D(x / noiseScale, y / noiseScale, noiseZ);
+                    const opacity = (noiseValue + 1) / 2 * 0.15; 
+                    if (opacity > 0.02) {
+                        ctx.fillStyle = `rgba(88, 88, 255, ${opacity})`;
+                        ctx.fillRect(x, y, chunkSize, chunkSize);
+                    }
+                }
+            }
+            stars.forEach(star => {
+                star.x += star.vx; star.y += star.vy;
+                if (star.x < 0 || star.x > canvas.width) star.vx = -star.vx;
+                if (star.y < 0 || star.y > canvas.height) star.vy = -star.vy;
+                star.opacity += star.twinkleSpeed * star.opacityDirection;
+                if (star.opacity > 0.9 || star.opacity < 0.1) star.opacityDirection *= -1;
+                ctx.beginPath(); ctx.arc(star.x, star.y, star.radius, 0, Math.PI * 2);
+                ctx.fillStyle = `rgba(255, 255, 255, ${star.opacity})`; ctx.fill();
+            });
+            ctx.lineWidth = 0.5;
+            for (let i = 0; i < stars.length; i++) {
+                for (let j = i + 1; j < stars.length; j++) {
+                    let dist = Math.hypot(stars[i].x - stars[j].x, stars[i].y - stars[j].y);
+                    if (dist < connectRadius) {
+                        ctx.beginPath(); ctx.moveTo(stars[i].x, stars[i].y);
+                        ctx.lineTo(stars[j].x, stars[j].y);
+                        ctx.strokeStyle = `rgba(255, 255, 255, ${0.8 - dist / connectRadius})`;
+                        ctx.stroke();
+                    }
+                }
+            }
+            if (mouse.x) {
+                stars.forEach(star => {
+                    let distToMouse = Math.hypot(star.x - mouse.x, star.y - mouse.y);
+                    if (distToMouse < connectRadius * 1.5) {
+                        ctx.beginPath(); ctx.moveTo(star.x, star.y);
+                        ctx.lineTo(mouse.x, mouse.y);
+                        ctx.strokeStyle = `rgba(252, 211, 77, ${0.5 - distToMouse / (connectRadius * 1.5)})`;
+                        ctx.stroke();
+                    }
+                });
+            }
+            shootingStars.forEach((ss, index) => {
+                ss.x += Math.cos(ss.angle) * ss.speed;
+                ss.y += Math.sin(ss.angle) * ss.speed;
+                const grad = ctx.createLinearGradient(ss.x, ss.y, ss.x - Math.cos(ss.angle) * ss.len, ss.y - Math.sin(ss.angle) * ss.len);
+                grad.addColorStop(0, `rgba(255, 255, 255, 0.8)`);
+                grad.addColorStop(1, 'rgba(255, 255, 255, 0)');
+                ctx.beginPath(); ctx.moveTo(ss.x, ss.y);
+                ctx.lineTo(ss.x - Math.cos(ss.angle) * ss.len, ss.y - Math.sin(ss.angle) * ss.len);
+                ctx.strokeStyle = grad; ctx.lineWidth = ss.size; ctx.stroke();
+                if (ss.x < -ss.len || ss.x > canvas.width + ss.len || ss.y < -ss.len || ss.y > canvas.height + ss.len) {
+                    shootingStars.splice(index, 1);
+                }
+            });
+        }
+        function animateCanvas() {
+            noiseZ += 0.001;
+            drawCanvas();
+            requestAnimationFrame(animateCanvas);
+        }
+        window.addEventListener('resize', setupCanvas);
+        window.addEventListener('mousemove', e => { mouse.x = e.clientX; mouse.y = e.clientY; });
+        window.addEventListener('mouseout', () => { mouse.x = undefined; mouse.y = undefined; });
+        setupCanvas();
+        animateCanvas();
+        setInterval(createShootingStar, 3000);
+
+        // --- Game Logic ---
+        const startTitle = document.getElementById('start-title');
+        const startDesc = document.getElementById('start-desc');
+        const resultPreTitle = document.getElementById('result-pre-title');
+        const gameContainer = document.getElementById('game-container');
+        const startScreen = document.getElementById('start-screen');
+        const questionScreen = document.getElementById('question-screen');
+        const resultScreen = document.getElementById('result-screen');
+        const startBtn = document.getElementById('start-btn');
+        const restartBtn = document.getElementById('restart-btn');
+        const questionText = document.getElementById('question-text');
+        const choicesContainer = document.getElementById('choices-container');
+        const progressText = document.getElementById('progress-text');
+        const progressBar = document.getElementById('progress-bar');
+        const resultType = document.getElementById('result-type');
+        const resultDescription = document.getElementById('result-description');
+        const resultIconContainer = document.getElementById('result-icon-container');
+        const questionCategoryText = document.getElementById('question-category-text');
+
+        // --- คลังข้อมูล 2 ภาษา ---
+        const translations = {
+            th: {
+                startTitle: "การเดินทางค้นหาคู่แท้",
+                startDesc: "ทุกคำตอบจะสะท้อนถึงรูปแบบความรักที่ซ่อนอยู่ในตัวคุณ... คุณพร้อมที่จะค้นพบสไตล์ความรักของตัวเองแล้วหรือยัง?",
+                startBtn: "เริ่มต้นค้นหา",
+                progressText: (current, total) => `คำถามที่ ${current} จาก ${total}`,
+                categoryPrefix: "หมวด: ",
+                resultPreTitle: "คู่ในอนาคตที่เหมาะกับคุณคือ...",
+                restartBtn: "ทดสอบอีกครั้ง",
+                pros: "ข้อดีของความสัมพันธ์:",
+                cons: "สิ่งที่คุณอาจต้องปรับตัว:"
+            },
+            en: {
+                startTitle: "A Journey to Find Your Soulmate",
+                startDesc: "Every answer reflects the style of love hidden within you... Are you ready to discover your own love style?",
+                startBtn: "Start the Journey",
+                progressText: (current, total) => `Question ${current} of ${total}`,
+                categoryPrefix: "Category: ",
+                resultPreTitle: "Your ideal future partner is...",
+                restartBtn: "Test Again",
+                pros: "Pros of the relationship:",
+                cons: "Challenges you may face:"
+            }
+        };
+
+        const icons = { /* ... Icons remain the same ... */
+            A: `<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"></circle><polygon points="16.24 7.76 14.12 14.12 7.76 16.24 9.88 9.88 16.24 7.76"></polygon></svg>`,
+            N: `<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"></path></svg>`,
+            T: `<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17.5 19H9a7 7 0 1 1 6.71-9h1.79a4.5 4.5 0 1 1 0 9Z"></path></svg>`,
+            C: `<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"></polygon></svg>`,
+            V: `<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2L8 6h8L12 2z"></path><path d="M4 14h16"></path><path d="M4 20h16"></path><path d="M12 6v8"></path></svg>`,
+            S: `<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20.59 7.85l-4.24-4.24a2 2 0 0 0-2.83 0l-2.83 2.83a2 2 0 0 0 0 2.83l4.24 4.24a2 2 0 0 0 2.83 0l2.83-2.83a2 2 0 0 0 0-2.83z"></path><path d="M14 12l-4.24-4.24a2 2 0 0 0-2.83 0L2.83 11.9a2 2 0 0 0 0 2.83L7.07 19a2 2 0 0 0 2.83 0l4.24-4.24"></path></svg>`,
+            R: `<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path></svg>`
+        };
+        
+        const questions = {
+            th: [
+                { category: "ไลฟ์สไตล์และการใช้เวลาว่าง", question: "บรรยากาศการเที่ยวพักผ่อนที่คุณโหยหาคือ...", choices: [{ text: "เมืองที่ไม่เคยหลับใหล เต็มไปด้วยแสงสีและผู้คน", value: "C" }, { text: "กระท่อมไม้สงบๆ ริมทะเลสาบ ตัดขาดจากโลกภายนอก", value: "S" }] },
+                { category: "ไลฟ์สไตล์และการใช้เวลาว่าง", question: "กิจวัตรประจำวันที่ทำให้คุณรู้สึกดีคือ...", choices: [{ text: "ตารางเวลาที่ยืดหยุ่น ปรับเปลี่ยนได้ตลอด", value: "A" }, { text: "แผนการที่ชัดเจนและทำตามได้เป็นขั้นตอน", value: "R" }] },
+                { category: "สไตล์การสื่อสาร", question: "เมื่อคุณมีเรื่องดีๆ เกิดขึ้น สิ่งแรกที่คุณอยากทำคือ...", choices: [{ text: "รีบโทรหา/ส่งข้อความเล่าให้คนรักฟังทันที", value: "C" }, { text: "เก็บไว้ประมวลผลกับตัวเองก่อน แล้วค่อยเล่าอย่างมีรายละเอียด", value: "T" }] },
+                { category: "สไตล์การสื่อสาร", question: "คุณชอบให้คนรักแสดงความคิดเห็นต่องานของคุณแบบไหน?", choices: [{ text: "ตรงไปตรงมา บอกทั้งข้อดีและสิ่งที่ควรปรับปรุงอย่างชัดเจน", value: "T" }, { text: "เน้นให้กำลังใจและชื่นชมในความพยายามเป็นหลัก", value: "N" }] },
+                { category: "การรับมือกับความขัดแย้ง", question: "หลังจากทะเลาะกันและปรับความเข้าใจแล้ว คุณทำอย่างไรต่อ?", choices: [{ text: "ปล่อยผ่านไป ไม่เก็บมาคิดอีก ถือว่าจบแล้ว", value: "A" }, { text: "ยังคงวิเคราะห์สาเหตุเพื่อหาทางป้องกันไม่ให้เกิดขึ้นอีก", value: "T" }] },
+                { category: "การรับมือกับความขัดแย้ง", question: "คนรักของคุณทำผิดสัญญาเล็กๆ น้อยๆ คุณจะ...", choices: [{ text: "บอกให้เขารู้ว่าคุณรู้สึกอย่างไร แต่ก็พร้อมที่จะให้อภัย", value: "N" }, { text: "ถามถึงเหตุผลที่ทำไม่ได้ เพื่อทำความเข้าใจสถานการณ์ของเขา", value: "R" }] },
+                { category: "คุณค่าและสิ่งที่ให้ความสำคัญ", question: "คำสองคำไหนที่อธิบายความสัมพันธ์ในอุดมคติของคุณได้ดีที่สุด?", choices: [{ text: "\"มั่นคงและคาดเดาได้\"", value: "R" }, { text: "\"ตื่นเต้นและท้าทาย\"", value: "A" }] },
+                { category: "คุณค่าและสิ่งที่ให้ความสำคัญ", question: "คุณยอมแลกอะไรได้มากกว่ากัน?", choices: [{ text: "ยอมทำงานหนักขึ้นเพื่ออนาคตที่สบาย", value: "V" }, { text: "ยอมมีรายได้น้อยลงเพื่อเวลาว่างในปัจจุบัน", value: "S" }] },
+                { category: "คุณค่าและสิ่งที่ให้ความสำคัญ", question: "ในการตัดสินใจเรื่องใหญ่ๆ คุณให้ความสำคัญกับอะไรก่อน?", choices: [{ text: "ข้อมูลและผลลัพธ์ที่เป็นประโยชน์ที่สุดในระยะยาว", value: "V" }, { text: "ความรู้สึกและความสุขของทุกคนที่เกี่ยวข้อง", value: "N" }] },
+                { category: "การแสดงออกทางอารมณ์และความใกล้ชิด", question: "คุณอยากฉลองวันครบรอบด้วยวิธีไหน?", choices: [{ text: "จัดปาร์ตี้ชวนเพื่อนๆ มาสนุกด้วยกัน", value: "C" }, { text: "ดินเนอร์ส่วนตัวสองต่อสองในบรรยากาศโรแมนติก", value: "S" }] },
+                { category: "การแสดงออกทางอารมณ์และความใกล้ชิด", question: "การกระทำแบบไหนที่ทำให้คุณรู้สึกว่า \"คนนี้แหละใช่\"?", choices: [{ text: "เมื่อเขาสนับสนุนความฝันที่ดูเป็นไปไม่ได้ของคุณ", value: "V" }, { text: "เมื่อเขาจำรายละเอียดเล็กๆ น้อยๆ เกี่ยวกับคุณได้", value: "N" }] },
+                { category: "เป้าหมายและอนาคต", question: "ภาพอนาคตในอีก 10 ปีข้างหน้าของคุณเป็นแบบไหน?", choices: [{ text: "ประสบความสำเร็จในอาชีพ มีชื่อเสียงในแวดวงของคุณ", value: "V" }, { text: "ใช้ชีวิตเรียบง่าย มีความสุขกับครอบครัวและคนที่รัก", value: "R" }] },
+                { category: "เป้าหมายและอนาคต", question: "คุณมอง \"ความเสี่ยง\" ในชีวิตอย่างไร?", choices: [{ text: "คือโอกาสในการเติบโตที่น่าตื่นเต้น", value: "A" }, { text: "คือสิ่งที่ควรหลีกเลี่ยงหรือต้องจัดการอย่างรอบคอบ", value: "R" }] },
+                { category: "ชีวิตทางสังคม", question: "ในงานเลี้ยง คุณมักจะเป็น...", choices: [{ text: "ศูนย์กลางของวงสนทนา ทำความรู้จักคนใหม่ๆ", value: "C" }, { text: "คนที่คุยกับกลุ่มเพื่อนสนิทในมุมที่คุ้นเคย", value: "T" }] },
+                { category: "ชีวิตทางสังคม", question: "คุณรู้สึกอย่างไรถ้าคนรักไปเที่ยวกับเพื่อนโดยไม่มีคุณ?", choices: [{ text: "รู้สึกดีใจที่เขามีความสุขและมีเวลาส่วนตัว", value: "A" }, { text: "แอบรู้สึกเหงาและอยากให้เราได้ใช้เวลาด้วยกันมากกว่า", value: "S" }] }
+            ],
+            en: [
+                { category: "Lifestyle & Leisure", question: "What is your ideal vacation vibe?", choices: [{ text: "A city that never sleeps, full of lights and people", value: "C" }, { text: "A quiet wooden cabin by a lake, disconnected from the world", value: "S" }] },
+                { category: "Lifestyle & Leisure", question: "What kind of daily routine makes you feel good?", choices: [{ text: "A flexible schedule that can always be adjusted", value: "A" }, { text: "A clear plan that can be followed step-by-step", value: "R" }] },
+                { category: "Communication Style", question: "When something good happens, what's the first thing you want to do?", choices: [{ text: "Immediately call/text your partner to share the excitement", value: "C" }, { text: "Process it yourself first, then tell the detailed story later", value: "T" }] },
+                { category: "Communication Style", question: "How do you like your partner to give feedback on your work?", choices: [{ text: "Be direct, pointing out both pros and areas for improvement clearly", value: "T" }, { text: "Focus on encouragement and praising the effort", value: "N" }] },
+                { category: "Conflict Resolution", question: "After an argument and making up, what do you do next?", choices: [{ text: "Let it go, don't dwell on it, consider it over", value: "A" }, { text: "Still analyze the cause to prevent it from happening again", value: "T" }] },
+                { category: "Conflict Resolution", question: "Your partner breaks a small promise. What do you do?", choices: [{ text: "Tell them how you feel, but you're ready to forgive", value: "N" }, { text: "Ask for the reason why, to understand their situation", value: "R" }] },
+                { category: "Values & Priorities", question: "Which two words best describe your ideal relationship?", choices: [{ text: "\"Stable and predictable\"", value: "R" }, { text: "\"Exciting and challenging\"", value: "A" }] },
+                { category: "Values & Priorities", question: "What are you more willing to trade?", choices: [{ text: "Work harder for a comfortable future", value: "V" }, { text: "Have less income for more free time now", value: "S" }] },
+                { category: "Values & Priorities", question: "When making big decisions, what's your priority?", choices: [{ text: "Data and the most beneficial long-term outcome", value: "V" }, { text: "The feelings and happiness of everyone involved", value: "N" }] },
+                { category: "Emotional Expression", question: "How would you like to celebrate an anniversary?", choices: [{ text: "Throw a party and invite friends to have fun together", value: "C" }, { text: "A private, romantic dinner for two", value: "S" }] },
+                { category: "Emotional Expression", question: "What action makes you feel 'this is the one'?", choices: [{ text: "When they support your seemingly impossible dream", value: "V" }, { text: "When they remember the small details about you", value: "N" }] },
+                { category: "Goals & Future", question: "What is your vision of the future in 10 years?", choices: [{ text: "Professionally successful, well-known in your field", value: "V" }, { text: "Living a simple, happy life with family and loved ones", value: "R" }] },
+                { category: "Goals & Future", question: "How do you view 'risk' in life?", choices: [{ text: "As an exciting opportunity for growth", value: "A" }, { text: "As something to be avoided or managed carefully", value: "R" }] },
+                { category: "Social Life", question: "At a party, you are often...", choices: [{ text: "The center of conversation, meeting new people", value: "C" }, { text: "The one talking with a close group of friends in a corner", value:- "T" }] },
+                { category: "Social Life", question: "How do you feel if your partner travels with friends without you?", choices: [{ text: "Happy that they're having fun and have personal time", value: "A" }, { text: "A bit lonely and wish we could spend more time together", value: "S" }] }
+            ]
+        };
+
+        const results = {
+            th: {
+                "A": { title: "นักผจญภัยใจอิสระ", description: "คนที่เหมาะกับคุณคือคนที่มีพลังงานล้นเหลือ รักอิสระ และมองว่าชีวิตคือการผจญภัย เขาจะชวนคุณไปลองทำสิ่งใหม่ๆ และไม่กลัวที่จะออกจาก Comfort Zone เพื่อค้นหาประสบการณ์ที่น่าตื่นเต้น", pros: "ชีวิตของคุณจะเต็มไปด้วยสีสันและความทรงจำที่น่าประทับใจ ความสัมพันธ์จะไม่น่าเบื่อและเต็มไปด้วยความตื่นเต้นเสมอ", cons: "บางครั้งเขาอาจต้องการพื้นที่ส่วนตัวสูงและไม่ชอบการวางแผนที่ตายตัว คุณอาจต้องปรับตัวกับความเปลี่ยนแปลงที่รวดเร็วและไลฟ์สไตล์ที่คาดเดาได้ยาก" },
+                "N": { title: "ผู้ดูแลที่อบอุ่น", description: "คุณเหมาะกับคนที่เป็นผู้ฟังที่ดี อบอุ่น และให้ความสำคัญกับความรู้สึก เขาคือ 'บ้าน' ที่ทำให้คุณรู้สึกปลอดภัยและเป็นที่รักเสมอ เขาจะคอยสนับสนุนคุณในทุกย่างก้าวและใส่ใจในรายละเอียดเล็กๆ น้อยๆ", pros: "คุณจะมีความสัมพันธ์ที่มั่นคงและเต็มไปด้วยความเข้าอกเข้าใจ เขาจะทำให้คุณรู้สึกมีค่าและเป็นคนสำคัญเสมอ เป็นความสัมพันธ์ที่เยียวยาจิตใจได้ดีเยี่ยม", cons: "ในบางครั้ง เขาอาจจะติดอยู่ในกรอบความปลอดภัยมากเกินไปและไม่ชอบความเสี่ยง คุณอาจต้องเป็นฝ่ายกระตุ้นให้เขาออกมาลองทำอะไรใหม่ๆ และระวังเรื่องความขี้น้อยใจ" },
+                "T": { title: "นักคิดคู่สนทนา", description: "คู่ที่ใช่สำหรับคุณคือคนฉลาด มีเหตุผล และรักการพูดคุยแลกเปลี่ยนความคิดเห็นอย่างลึกซึ้ง เขามองหาพาร์ทเนอร์ที่สามารถเป็น 'เพื่อนคู่คิด' และเติบโตทางสติปัญญาไปด้วยกัน เขาให้ความสำคัญกับความเป็นส่วนตัวและเคารพในความแตกต่าง", pros: "ความสัมพันธ์ของคุณจะตั้งอยู่บนพื้นฐานของความเข้าใจและเคารพซึ่งกันและกัน คุณจะมีบทสนทนาที่น่าสนใจได้ไม่รู้จบและสามารถปรึกษาเขาได้ทุกเรื่อง", cons: "เขาอาจจะไม่ใช่คนที่โรแมนติกหรือแสดงความรู้สึกเก่งนัก บางครั้งอาจดูเย็นชาเพราะใช้ตรรกะนำหน้าอารมณ์ คุณอาจต้องเป็นฝ่ายเริ่มต้นในเรื่องที่เกี่ยวกับความรู้สึก" },
+                "C": { title: "ดาวสังคมผู้มีเสน่ห์", description: "คุณจะเข้ากันได้ดีกับคนที่มีเสน่ห์ เข้าสังคมเก่ง และมีอารมณ์ขัน เขาชอบที่จะเป็นจุดสนใจและทำให้คนรอบข้างมีความสุข เขามีพลังบวกและมองโลกในแง่ดีเสมอ พร้อมที่จะพาคุณไปพบเจอผู้คนและสร้างสรรค์สิ่งสนุกๆ ร่วมกัน", pros: "ชีวิตรักของคุณจะสนุกสนานและไม่เคยเงียบเหงา คุณจะมีเครือข่ายเพื่อนฝูงที่กว้างขวางและได้รับพลังบวกจากเขาอยู่เสมอ เขาจะทำให้คุณกล้าแสดงออกมากขึ้น", cons: "เขาอาจจะให้ความสำคัญกับเพื่อนและสังคมค่อนข้างมาก คุณอาจต้องทำความเข้าใจว่าบางครั้งคุณไม่ใช่ศูนย์กลางของเขาเสมอไป และอาจต้องปรับตัวกับการใช้พลังงานในการเข้าสังคม" },
+                "V": { title: "ผู้นำเปี่ยมวิสัยทัศน์", description: "คุณมองหาคู่ที่มุ่งมั่น มีเป้าหมายในชีวิตที่ชัดเจน และมีความทะเยอทะยาน เขาเป็นนักวางแผนที่มองการณ์ไกลและพร้อมจะผลักดันทั้งตัวเองและคุณให้ไปสู่ความสำเร็จ เขาชอบความสัมพันธ์แบบ 'Power Couple' ที่เติบโตไปด้วยกัน", pros: "คุณจะมีความสัมพันธ์ที่มั่นคงและมีทิศทางที่ชัดเจน เขาเป็นแรงผลักดันที่ดีเยี่ยมและช่วยให้คุณบรรลุเป้าหมายได้เร็วขึ้น ชีวิตคู่ของคุณจะเต็มไปด้วยการพัฒนาตนเอง", cons: "เขาอาจจะทุ่มเทให้กับเรื่องงานหรือเป้าหมายมากเกินไปจนไม่มีเวลาให้ หรืออาจมีความคาดหวังในตัวคุณสูง ซึ่งอาจสร้างความกดดันได้ในบางครั้ง" },
+                "S": { title: "ศิลปินผู้สร้างสรรค์", description: "คนที่เหมาะกับคุณคือคนที่มีความอ่อนไหวสูง มีจินตนาการ และรักในศิลปะและสุนทรียภาพ เขาให้คุณค่ากับความงาม ความจริงใจ และการแสดงออกถึงตัวตนที่แท้จริง เขาจะมองเห็นรายละเอียดเล็กๆ น้อยๆ ที่คนอื่นมองข้ามไป", pros: "ความสัมพันธ์ของคุณจะลึกซึ้งและเต็มไปด้วยแรงบันดาลใจ เขาจะสอนให้คุณมองโลกในมุมที่สวยงามและมีความหมายมากขึ้น คุณจะรู้สึกเหมือนได้เชื่อมต่อกันในระดับจิตวิญญาณ", cons: "เขาอาจมีอารมณ์ที่อ่อนไหวและเปลี่ยนแปลงง่าย (moody) และอาจไม่ถนัดในการจัดการกับเรื่องที่เป็นรูปธรรมหรือเรื่องการเงิน คุณอาจต้องเป็นฝ่ายที่ดูแลเรื่องเหล่านี้" },
+                "R": { title: "หลักชัยผู้มั่นคง", description: "คุณเหมาะกับคนที่มีความหนักแน่นเหมือนหินผา เขาเป็นคนพึ่งพาได้ ซื่อสัตย์ และยึดมั่นในคำสัญญา เขาให้ความสำคัญกับครอบครัว ประเพณี และความมั่นคงปลอดภัย เขาคือเสาหลักที่พร้อมจะปกป้องและดูแลคุณเสมอ", pros: "คุณจะรู้สึกปลอดภัยและมั่นคงในความสัมพันธ์อย่างมาก เขาเป็นคนเสมอต้นเสมอปลายและพร้อมที่จะอยู่เคียงข้างคุณในทุกสถานการณ์ ไม่ว่าดีหรือร้าย", cons: "เขาอาจจะไม่ชอบการเปลี่ยนแปลง ไม่มีความยืดหยุ่น และไม่ชอบความเสี่ยง ซึ่งอาจทำให้ความสัมพันธ์ดูราบเรียบหรือน่าเบื่อไปบ้างสำหรับคนที่รักความตื่นเต้น" }
+            },
+            en: {
+                "A": { title: "The Free-Spirited Adventurer", description: "Your ideal partner is someone with boundless energy, a love for freedom, and sees life as an adventure. They will invite you to try new things and aren't afraid to leave their comfort zone for exciting experiences.", pros: "Your life will be full of color and memorable moments. The relationship will never be boring and always filled with excitement.", cons: "Sometimes they may need a lot of personal space and dislike fixed, long-term plans. You might have to adapt to rapid changes and an unpredictable lifestyle." },
+                "N": { title: "The Warm Nurturer", description: "You're suited for a good listener who is warm and prioritizes feelings. They are the 'home' that makes you feel safe and loved. They will support you in every step and pay attention to the small details of your life.", pros: "You will have a stable relationship filled with understanding. They will make you feel valued and important, creating a truly healing connection.", cons: "At times, they might be too attached to their safety zone and dislike risks. You might need to be the one to encourage them to try new things and be mindful of their sensitivity." },
+                "T": { title: "The Intellectual Conversationalist", description: "Your perfect match is intelligent, rational, and loves deep conversations. They look for a partner who can be an 'intellectual companion' to grow with. They value privacy and respect differences.", pros: "Your relationship will be built on a foundation of mutual understanding and respect. You will have endless interesting conversations and can consult them on any matter logically.", cons: "They might not be the most romantic or emotionally expressive person. They can sometimes seem distant because they lead with logic over emotion. You may need to initiate emotional topics." },
+                "C": { title: "The Charming Socialite", description: "You get along well with someone who is charming, sociable, and has a great sense of humor. They love being the center of attention and making those around them happy. They are positive, optimistic, and ready to introduce you to new people and fun activities.", pros: "Your love life will be fun and never lonely. You will have a wide social network and constantly receive positive energy from them. They will encourage you to be more expressive.", cons: "They may prioritize friends and social life quite a bit. You might need to understand that you won't always be their center of attention and may have to adapt to a high-energy social schedule." },
+                "V": { title: "The Ambitious Visionary", description: "You're looking for a partner who is determined, has clear life goals, and is ambitious. They are a long-term planner who will push both themselves and you towards success. They enjoy a 'Power Couple' dynamic where you grow together.", pros: "You will have a stable relationship with a clear direction. They are excellent motivators and will help you achieve your goals faster. Your life together will be full of self-improvement.", cons: "They might be too devoted to work or goals, leaving little time for the relationship. They might also have high expectations for you, which could sometimes feel pressuring." },
+                "S": { title: "The Creative Artist", description: "Your ideal person is highly sensitive, imaginative, and loves art and aesthetics. They value beauty, authenticity, and true self-expression. They will notice the little details that others often miss.", pros: "Your relationship will be deep and full of inspiration. They will teach you to see the world from a more beautiful and meaningful perspective. You will feel a spiritual connection.", cons: "They can be emotionally sensitive and moody. They may not be adept at handling practical or financial matters, so you might have to take the lead in those areas." },
+                "R": { title: "The Steadfast Rock", description: "You are suited for someone as solid as a rock. They are dependable, loyal, and true to their word. They value family, tradition, and security. They are the pillar who will always be there to protect and care for you.", pros: "You will feel incredibly safe and secure in the relationship. They are consistent and ready to stand by you through thick and thin.", cons: "They might be resistant to change, inflexible, and risk-averse, which could make the relationship seem a bit plain or boring for someone who loves excitement." }
+            }
+        };
+
+        let currentLang = 'th';
+        let currentQuestionIndex = 0;
+        let userAnswers = { A: 0, N: 0, T: 0, C: 0, V: 0, S: 0, R: 0 };
+
+        function setLanguage(lang) {
+            currentLang = lang;
+            document.documentElement.lang = lang;
+            document.getElementById('lang-th').classList.toggle('active', lang === 'th');
+            document.getElementById('lang-en').classList.toggle('active', lang === 'en');
+            
+            const t = translations[lang];
+            document.title = (lang === 'th') ? 'เกมจิตวิทยา: ค้นหารูปแบบความรักของคุณ' : 'Psychology Game: Find Your Love Archetype';
+            startTitle.textContent = t.startTitle;
+            startDesc.textContent = t.startDesc;
+            startBtn.textContent = t.startBtn;
+            resultPreTitle.textContent = t.resultPreTitle;
+            restartBtn.textContent = t.restartBtn;
+        }
+
+        function startGame() {
+            currentQuestionIndex = 0;
+            userAnswers = { A: 0, N: 0, T: 0, C: 0, V: 0, S: 0, R: 0 };
+            startScreen.classList.add('hidden');
+            resultScreen.classList.add('hidden');
+            questionScreen.classList.remove('hidden');
+            displayQuestion();
+        }
+
+        function displayQuestion() {
+            if (currentQuestionIndex >= questions[currentLang].length) {
+                showResult();
+                return;
+            }
+            const q = questions[currentLang][currentQuestionIndex];
+            const t = translations[currentLang];
+            
+            progressText.textContent = t.progressText(currentQuestionIndex + 1, questions[currentLang].length);
+            questionCategoryText.textContent = t.categoryPrefix + q.category;
+            questionText.textContent = q.question;
+            choicesContainer.innerHTML = '';
+            
+            q.choices.forEach((choice, index) => {
+                const card = document.createElement('div');
+                card.className = 'choice-card fade-in';
+                card.style.animationDelay = `${index * 100}ms`;
+                card.innerHTML = `${icons[choice.value]}<p class="text-lg text-slate-200">${choice.text}</p>`;
+                card.dataset.value = choice.value;
+                card.addEventListener('click', handleChoice);
+                choicesContainer.appendChild(card);
+            });
+            updateProgress();
+        }
+
+        function handleChoice(event) {
+            userAnswers[event.currentTarget.dataset.value]++;
+            currentQuestionIndex++;
+            displayQuestion();
+        }
+
+        function updateProgress() {
+            const progress = ((currentQuestionIndex + 1) / questions[currentLang].length) * 100;
+            progressBar.style.width = `${progress}%`;
+        }
+
+        function showResult() {
+            const partnerType = calculateResult();
+            const t = translations[currentLang];
+            const resultData = results[currentLang][partnerType];
+
+            resultIconContainer.innerHTML = icons[partnerType];
+            const iconSvg = resultIconContainer.querySelector('svg');
+            if (iconSvg) {
+                iconSvg.classList.add('w-20', 'h-20', 'mx-auto', 'text-amber-300');
+                resultIconContainer.classList.add('animate-pulse-slow');
+            }
+            resultType.textContent = resultData.title;
+            resultDescription.innerHTML = `<p class="mb-6">${resultData.description}</p><div class="border-t border-neutral-700 pt-4"><b class="text-green-400">${t.pros}</b><p class="mb-4 pl-4">${resultData.pros}</p><b class="text-red-400">${t.cons}</b><p class="pl-4">${resultData.cons}</p></div>`;
+            questionScreen.classList.add('hidden');
+            resultScreen.classList.remove('hidden');
+        }
+
+        function restartGame() {
+            resultScreen.classList.add('hidden');
+            startScreen.classList.remove('hidden');
+            resultIconContainer.classList.remove('animate-pulse-slow');
+        }
+
+        function calculateResult() {
+            let maxScore = -1, resultType = '';
+            const shuffledTypes = Object.entries(userAnswers).sort(() => Math.random() - 0.5);
+            for (const [type, score] of shuffledTypes) {
+                if (score > maxScore) {
+                    maxScore = score;
+                    resultType = type;
+                }
+            }
+            return resultType;
+        }
+
+        // --- Event Listeners ---
+        startBtn.addEventListener('click', startGame);
+        restartBtn.addEventListener('click', restartGame);
+        
+        document.getElementById('lang-th').addEventListener('click', () => setLanguage('th'));
+        document.getElementById('lang-en').addEventListener('click', () => setLanguage('en'));
+        
+        document.querySelectorAll('.interactive-card').forEach(card => {
+            card.addEventListener('mousemove', e => {
+                const rect = card.getBoundingClientRect();
+                const x = e.clientX - rect.left;
+                const y = e.clientY - rect.top;
+                card.style.setProperty('--mouse-x', `${x}px`);
+                card.style.setProperty('--mouse-y', `${y}px`);
+            });
+        });
+        
+        // --- Initial Setup ---
+        setLanguage('th'); // ตั้งค่าเริ่มต้นเป็นภาษาไทย
+
+    </script>
+</body>
+</html>
